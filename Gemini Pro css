@@ -1,0 +1,157 @@
+(function() {
+    /* --- 配置参数 --- */
+    const contentPaddingX = "24px";  
+    const inputMaxHeight = "80vh";   
+    
+    /* ID 定义 */
+    const IDs = {
+        wideStyle: 'gemini-wide-style-fixed',
+        maskStyle: 'gemini-mask-style-fixed',
+        wideBtn: 'gemini-wide-btn-fixed',
+        maskBtn: 'gemini-mask-btn-fixed'
+    };
+
+    /* 1. 清理旧元素 */
+    Object.values(IDs).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    });
+
+    /* 2. 定义样式 (针对新版 Gemini DOM 优化) */
+    
+    // 样式A: 宽屏模式 (暴力解除所有最大宽度限制)
+    const cssWide = `
+        /* 核心内容区域：解除 800px/900px 限制 */
+        main, 
+        div[role="main"], 
+        .conversation-container,
+        div[class*="conversation-container"],
+        div[class*="scroller"],
+        div[class*="inner-container"] {
+            max-width: 100% !important;
+            width: 100% !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+
+        /* 消息气泡容器 */
+        div[class*="user-content-wrapper"], 
+        div[class*="model-content-wrapper"] {
+            max-width: 100% !important;
+            padding-left: ${contentPaddingX} !important;
+            padding-right: ${contentPaddingX} !important;
+        }
+
+        /* 底部输入框区域：必须强制拉宽 */
+        footer, 
+        div[class*="input-area"], 
+        div[class*="compose-bar"],
+        div[class*="bottom-container"] {
+            max-width: 95% !important; /* 留一点边距比较美观 */
+            width: 95% !important;
+            margin: 0 auto !important;
+        }
+        
+        /* 输入框内部高度自适应 */
+        textarea, div[role="textbox"] {
+            max-height: ${inputMaxHeight} !important;
+            overflow-y: auto !important;
+        }
+    `;
+
+    // 样式B: 侧边栏隐藏 (针对 mat-sidenav 结构)
+    const cssMask = `
+        mat-sidenav, 
+        div[class*="sidenav"], 
+        div[class*="sidebar"],
+        nav[aria-label*="sidebar"], /* 针对可能的aria标签 */
+        nav {
+            display: none !important; /* 直接隐藏比 opacity 更彻底，防止误触 */
+            width: 0 !important;
+        }
+        /* 修正隐藏侧边栏后，主内容可能偏左的问题 */
+        mat-sidenav-content {
+            margin-left: 0 !important;
+        }
+    `;
+
+    /* 3. 通用切换函数 */
+    function toggleState(styleId, cssContent, btn, config) {
+        const existingStyle = document.getElementById(styleId);
+        
+        if (existingStyle) {
+            // [当前是开启状态] -> 执行关闭
+            existingStyle.remove();
+            updateBtnStyle(btn, false, config);
+            return false;
+        } else {
+            // [当前是关闭状态] -> 执行开启
+            const style = document.createElement('style');
+            style.id = styleId;
+            style.textContent = cssContent;
+            document.head.appendChild(style);
+            updateBtnStyle(btn, true, config);
+            return true;
+        }
+    }
+
+    /* 辅助函数：更新按钮外观 */
+    function updateBtnStyle(btn, isActive, config) {
+        btn.textContent = isActive ? config.iconActive : config.iconInactive;
+        btn.title = isActive ? config.titleActive : config.titleInactive;
+        // 激活时背景色高亮
+        btn.style.backgroundColor = isActive ? config.bgActive : "#fff";
+        btn.style.opacity = isActive ? "1" : "0.7";
+        btn.style.boxShadow = isActive ? '0 4px 12px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.1)';
+    }
+
+    /* 4. 创建按钮的通用工厂函数 */
+    function createBtn(id, styles, onClick) {
+        const btn = document.createElement('button');
+        btn.id = id;
+        Object.assign(btn.style, styles);
+        btn.onclick = onClick;
+        document.body.appendChild(btn);
+        return btn;
+    }
+
+    /* 5. 创建控制按钮 */
+
+    // 配置：宽屏按钮
+    const wideConfig = {
+        iconActive: "↔️", iconInactive: "👁️",
+        titleActive: "当前宽屏 (点击还原)", titleInactive: "当前默认 (点击变宽)",
+        bgActive: "#cbf0f8"
+    };
+    const btnWide = createBtn(IDs.wideBtn, {
+        position: 'fixed', bottom: '100px', right: '20px', zIndex: 99999,
+        width: '45px', height: '45px', borderRadius: '50%',
+        border: '1px solid #ccc', cursor: 'pointer', fontSize: '20px',
+        display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s'
+    }, () => toggleState(IDs.wideStyle, cssWide, btnWide, wideConfig));
+
+    // 配置：侧边栏按钮
+    const maskConfig = {
+        iconActive: "🙈", iconInactive: "📂",
+        titleActive: "侧边栏已隐藏 (点击显示)", titleInactive: "侧边栏已显示 (点击隐藏)",
+        bgActive: "#e8def8"
+    };
+    const btnMask = createBtn(IDs.maskBtn, {
+        position: 'fixed', top: '50%', left: '10px', zIndex: 99999,
+        width: '36px', height: '36px', borderRadius: '50%',
+        border: '1px solid #ccc', cursor: 'pointer', fontSize: '18px',
+        display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s',
+        transform: 'translateY(-50%)'
+    }, () => toggleState(IDs.maskStyle, cssMask, btnMask, maskConfig));
+
+    /* 6. 初始化状态 */
+    // 默认：开启宽屏
+    toggleState(IDs.wideStyle, cssWide, btnWide, wideConfig);
+    
+    // 默认：保持侧边栏显示 (如果想默认隐藏，请取消下面这行的注释)
+    // toggleState(IDs.maskStyle, cssMask, btnMask, maskConfig);
+    // 更新侧边栏按钮的初始状态为“未激活”
+    updateBtnStyle(btnMask, false, maskConfig);
+
+    console.log('✅ Gemini 优化脚本 v2.0 已加载');
+})();
