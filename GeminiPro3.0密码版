@@ -1,0 +1,150 @@
+(function() {
+    /* --- 配置参数 --- */
+    const contentPaddingX = "24px";
+    const inputMaxHeight = "80vh";
+    const PASSWORD = "666"; // 🔐 设置你的密码
+
+    /* ID 定义 */
+    const IDs = {
+        wideStyle: 'gemini-wide-style-fixed',
+        maskStyle: 'gemini-mask-style-fixed',
+        wideBtn: 'gemini-wide-btn-fixed',
+        maskBtn: 'gemini-mask-btn-fixed'
+    };
+
+    /* 1. 清理旧元素 */
+    Object.values(IDs).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    });
+
+    /* 2. 定义样式 */
+    
+    // 样式A: 宽屏模式
+    const cssWide = `
+        main, div[role="main"], .conversation-container,
+        div[class*="conversation-container"], div[class*="scroller"],
+        div[class*="inner-container"] {
+            max-width: 100% !important; width: 100% !important;
+            margin-left: 0 !important; margin-right: 0 !important;
+        }
+        div[class*="user-content-wrapper"], div[class*="model-content-wrapper"] {
+            max-width: 100% !important;
+            padding-left: ${contentPaddingX} !important; padding-right: ${contentPaddingX} !important;
+        }
+        footer, div[class*="input-area"], div[class*="compose-bar"],
+        div[class*="bottom-container"] {
+            max-width: 95% !important; width: 95% !important; margin: 0 auto !important;
+        }
+        textarea, div[role="textbox"] {
+            max-height: ${inputMaxHeight} !important; overflow-y: auto !important;
+        }
+    `;
+
+    // 样式B: 侧边栏隐藏 (遮蔽模式)
+    const cssMask = `
+        mat-sidenav, div[class*="sidenav"], div[class*="sidebar"],
+        nav[aria-label*="sidebar"], nav {
+            display: none !important; width: 0 !important;
+        }
+        mat-sidenav-content { margin-left: 0 !important; }
+    `;
+
+    /* 3. 通用切换函数 (执行 CSS 注入/移除) */
+    function toggleState(styleId, cssContent, btn, config) {
+        const existingStyle = document.getElementById(styleId);
+        
+        if (existingStyle) {
+            // [存在样式] -> 意味着功能当前是开启的 (如：侧边栏被隐藏了) -> 执行移除 (显示侧边栏)
+            existingStyle.remove();
+            updateBtnStyle(btn, false, config);
+            return false; // 返回当前状态：未激活
+        } else {
+            // [不存在样式] -> 意味着功能当前是关闭的 (如：侧边栏是显示的) -> 执行添加 (隐藏侧边栏)
+            const style = document.createElement('style');
+            style.id = styleId;
+            style.textContent = cssContent;
+            document.head.appendChild(style);
+            updateBtnStyle(btn, true, config);
+            return true; // 返回当前状态：已激活
+        }
+    }
+
+    /* 辅助函数：更新按钮外观 */
+    function updateBtnStyle(btn, isActive, config) {
+        btn.textContent = isActive ? config.iconActive : config.iconInactive;
+        btn.title = isActive ? config.titleActive : config.titleInactive;
+        btn.style.backgroundColor = isActive ? config.bgActive : "#fff";
+        btn.style.opacity = isActive ? "1" : "0.7";
+        btn.style.boxShadow = isActive ? '0 4px 12px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.1)';
+    }
+
+    /* 4. 创建按钮工厂函数 */
+    function createBtn(id, styles, onClick) {
+        const btn = document.createElement('button');
+        btn.id = id;
+        Object.assign(btn.style, styles);
+        btn.onclick = onClick;
+        document.body.appendChild(btn);
+        return btn;
+    }
+
+    /* 5. 创建控制按钮 */
+
+    // --- 按钮 1: 宽屏控制 (逻辑不变) ---
+    const wideConfig = {
+        iconActive: "↔️", iconInactive: "👁️",
+        titleActive: "宽屏模式: 开 (点击还原)", titleInactive: "宽屏模式: 关 (点击开启)",
+        bgActive: "#cbf0f8"
+    };
+    const btnWide = createBtn(IDs.wideBtn, {
+        position: 'fixed', bottom: '100px', right: '20px', zIndex: 99999,
+        width: '45px', height: '45px', borderRadius: '50%',
+        border: '1px solid #ccc', cursor: 'pointer', fontSize: '20px',
+        display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s'
+    }, () => toggleState(IDs.wideStyle, cssWide, btnWide, wideConfig));
+
+    // --- 按钮 2: 侧边栏密码控制 (核心修改) ---
+    const maskConfig = {
+        iconActive: "🔒", iconInactive: "🔓", // 激活=已上锁(隐藏), 未激活=解锁(显示)
+        titleActive: "侧边栏已锁定隐藏 (点击输入密码解锁)", titleInactive: "侧边栏已解锁显示 (点击立即上锁)",
+        bgActive: "#ffdad6" // 红色背景提示锁定状态
+    };
+
+    const handleMaskClick = () => {
+        const isLocked = document.getElementById(IDs.maskStyle); // 如果样式存在，说明现在是隐藏（上锁）状态
+
+        if (isLocked) {
+            // 当前是锁定的，用户想打开 -> 需要密码
+            const input = prompt("🔐 安全检查：请输入密码查看侧边栏");
+            if (input === PASSWORD) {
+                // 密码正确，执行切换（移除样式=显示）
+                toggleState(IDs.maskStyle, cssMask, btnMask, maskConfig);
+            } else {
+                if (input !== null) alert("❌ 密码错误，拒绝访问");
+            }
+        } else {
+            // 当前是显示的，用户想隐藏（上锁） -> 不需要密码，直接锁
+            toggleState(IDs.maskStyle, cssMask, btnMask, maskConfig);
+        }
+    };
+
+    const btnMask = createBtn(IDs.maskBtn, {
+        position: 'fixed', top: '50%', left: '10px', zIndex: 99999,
+        width: '36px', height: '36px', borderRadius: '50%',
+        border: '1px solid #ccc', cursor: 'pointer', fontSize: '18px',
+        display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s',
+        transform: 'translateY(-50%)'
+    }, handleMaskClick); // 绑定新的处理函数
+
+    /* 6. 初始化状态 */
+    
+    // 默认开启宽屏
+    toggleState(IDs.wideStyle, cssWide, btnWide, wideConfig);
+    
+    // 【修改】默认开启遮蔽 (隐藏侧边栏)
+    // 注意：这里直接调用 toggleState 而不经过 handleMaskClick，是为了初始化时不需要输密码
+    toggleState(IDs.maskStyle, cssMask, btnMask, maskConfig);
+
+    console.log('✅ Gemini 宽屏&隐私锁脚本 v3.0 已加载');
+})();
